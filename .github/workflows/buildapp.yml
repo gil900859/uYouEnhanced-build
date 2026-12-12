@@ -21,11 +21,6 @@ on:
         default: "3.0.4"
         required: true
         type: string
-      decrypted_youtube_url:
-        description: "Direct URL of the decrypted YouTube IPA"
-        default: ""
-        required: true
-        type: string
       bundle_id:
         description: "Modify the bundle ID"
         default: "com.google.ios.youtube"
@@ -148,25 +143,17 @@ jobs:
           wget --quiet "https://github.com/inoahdev/tbd/releases/download/2.2/tbd-mac" -O /usr/local/bin/tbd
           chmod +x /usr/local/bin/tbd
 
-      - name: Hash YT ipa url
-        run: |
-          URL_YT="$(jq -r '.inputs.decrypted_youtube_url' $GITHUB_EVENT_PATH)"
-          echo ::add-mask::$URL_YT
-          echo URL_YT=$URL_YT >> $GITHUB_ENV
-
       - name: Prepare YouTube iPA
         id: prepare_youtube
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          wget "$YOUTUBE_URL" --quiet -O main/YouTube.ipa
           cd main
-          mv YouTube.ipa YouTube.zip
-          unzip -q YouTube.zip
+          gh release download ipa --repo "${{ github.repository }}" --pattern "*.ipa" -O YouTube.ipa
+          unzip -q YouTube.ipa
           youtube_version=$(defaults read "$(pwd)/Payload/YouTube.app/Info" CFBundleVersion)
           echo "YT_VERSION=$youtube_version" >> $GITHUB_ENV
           echo "youtube_version=${youtube_version}" >> $GITHUB_OUTPUT
-
-        env:
-          YOUTUBE_URL: ${{ env.URL_YT }}
 
       - name: Restore FFmpegKit cache
         id: ffmpeg_cache
@@ -197,7 +184,6 @@ jobs:
           sed -i '' "s/^export TARGET .*/export TARGET = iphone:clang:${{ inputs.sdk_version }}:15.0/" Makefile || echo "export TARGET = iphone:clang:${{ inputs.sdk_version }}:15.0" >> Makefile
           make package THEOS_PACKAGE_SCHEME=rootless IPA=Payload/YouTube.app FINALPACKAGE=1 YTUHD_ENABLED=${{ inputs.ytuhd && '1' || '0' }} SPONSORBLOCK_ENABLED=${{ inputs.sponsorblock && '1' || '0' }}
           echo "package=$(ls -t packages | head -n1)" >> $GITHUB_OUTPUT
-
         env:
           THEOS: ${{ github.workspace }}/theos
           UYOU_VERSION: ${{ inputs.uyou_version }}
